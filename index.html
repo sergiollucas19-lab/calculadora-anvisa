@@ -1,84 +1,132 @@
 <!DOCTYPE html>
-<html lang="pt">
+<html lang="pt-br">
 <head>
     <meta charset="UTF-8">
-    <title>Calculadora Nutricional ANVISA</title>
+    <title>NutriSmart ANVISA - Versão Oficial</title>
+    
+    <script src="dados_taco.js"></script>
+    
     <style>
-        /* CSS: Estilização básica e formato da tabela */
-        body { font-family: Arial, sans-serif; padding: 20px; background-color: #f4f4f4; }
-        .container { max-width: 500px; background: white; padding: 20px; border-radius: 8px; }
-        
-        /* Estilo da Tabela ANVISA */
-        .tabela-nutricional {
-            border: 1px solid black;
-            padding: 10px;
-            width: 100%;
-            margin-top: 20px;
-        }
-        .tabela-nutricional h2 { font-size: 18px; border-bottom: 2px solid black; margin: 0; }
-        .linha { display: flex; justify-content: space-between; border-bottom: 1px solid #ccc; padding: 5px 0; }
+        :root { --primary-color: #2c3e50; --accent-color: #3498db; --bg-color: #f8fafc; --card-bg: #ffffff; }
+        body { font-family: 'Segoe UI', Arial, sans-serif; background: var(--bg-color); padding: 40px 20px; display: flex; flex-direction: column; align-items: center; color: var(--primary-color); }
+        .header { text-align: center; margin-bottom: 30px; }
+        .config-card { background: var(--card-bg); padding: 30px; border-radius: 16px; width: 100%; max-width: 500px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); margin-bottom: 30px; border: 1px solid #e2e8f0; }
+        label { display: block; font-weight: 600; margin-bottom: 8px; font-size: 14px; color: #475569; }
+        input { width: 100%; padding: 12px; margin-bottom: 20px; border: 2px solid #e2e8f0; border-radius: 10px; font-size: 16px; box-sizing: border-box; }
+        input:focus { border-color: var(--accent-color); outline: none; }
+        .lista-busca { border: 1px solid #e2e8f0; max-height: 200px; overflow-y: auto; background: white; list-style: none; padding: 0; margin: -15px 0 20px 0; border-radius: 10px; display: none; }
+        .lista-busca li { padding: 12px 15px; cursor: pointer; border-bottom: 1px solid #f1f5f9; }
+        .lista-busca li:hover { background: #f1f5f9; color: var(--accent-color); font-weight: 600; }
+        .tabela-anvisa { background: white; border: 2px solid black; width: 420px; padding: 10px; color: black; margin-bottom: 20px; }
+        .mensagem-aviso { text-align: center; padding: 30px; color: #64748b; font-style: italic; }
+        .titulo-tabela { font-weight: bold; font-size: 18px; text-align: center; border-bottom: 3px solid black; padding-bottom: 5px; margin-bottom: 5px; }
+        .info-topo { font-size: 13px; border-bottom: 1px solid black; padding: 4px 2px; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border: 1px solid black; padding: 6px 4px; font-size: 12px; text-align: center; }
+        td:first-child { text-align: left; width: 45%; padding-left: 5px; }
         .negrito { font-weight: bold; }
+        .indent { padding-left: 18px !important; }
+        .rodape { font-size: 10px; margin-top: 8px; line-height: 1.2; }
+        .btn-imprimir { background-color: #27ae60; color: white; border: none; padding: 12px 24px; font-size: 16px; font-weight: bold; border-radius: 8px; cursor: pointer; display: none; }
+        @media print {
+            body { background: white; padding: 0; align-items: flex-start; }
+            .header, .config-card, .btn-imprimir { display: none !important; }
+            .tabela-anvisa { box-shadow: none; margin: 0; border: 2px solid black; }
+        }
     </style>
 </head>
 <body>
 
-<div class="container">
-    <h1>Gerador de Tabela</h1>
-    
-    <label>Porção (g/ml):</label>
-    <input type="number" id="porcao" value="100"><br><br>
-
-    <label>Valor Energético (kcal):</label>
-    <input type="number" id="kcal"><br><br>
-
-    <label>Carboidratos (g):</label>
-    <input type="number" id="carbos"><br><br>
-
-    <button onclick="gerarTabela()">Gerar Tabela</button>
-
-    <div id="resultado"></div>
+<div class="header">
+    <h1>NutriSmart ANVISA</h1>
+    <p>Gerador de Rótulos IN 75/2020</p>
 </div>
 
+<div class="config-card">
+    <label>Pesquisar Alimento (Banco de Dados):</label>
+    <input type="text" id="busca" placeholder="Digite para buscar..." oninput="filtrar()">
+    <ul id="lista" class="lista-busca"></ul>
+
+    <label>Peso Total da Embalagem (g ou ml):</label>
+    <input type="number" id="pesoTotal" value="500" oninput="atualizar()">
+</div>
+
+<div id="tabelaFinal" class="tabela-anvisa">
+    <div class="mensagem-aviso">Por favor, pesquise e clique num alimento acima.</div>
+</div>
+
+<button id="btnPDF" class="btn-imprimir" onclick="window.print()">🖨️ Guardar como PDF</button>
+
 <script>
-    /* JavaScript: Lógica de cálculo e exibição */
-    function gerarTabela() {
-        // 1. Obter valores dos campos
-        const porcao = document.getElementById('porcao').value;
-        const kcal = document.getElementById('kcal').value;
-        const carbos = document.getElementById('carbos').value;
+let item = null;
 
-        // 2. Valores de Referência (VDR) segundo ANVISA
-        const VDR_KCAL = 2000;
-        const VDR_CARBOS = 300;
-
-        // 3. Cálculo do %VD
-        const vdKcal = Math.round((kcal / VDR_KCAL) * 100);
-        const vdCarbos = Math.round((carbos / VDR_CARBOS) * 100);
-
-        // 4. Construção da Tabela no HTML
-        const htmlTabela = `
-            <div class="tabela-nutricional">
-                <h2>Informação Nutricional</h2>
-                <div class="linha"><span>Porções por embalagem: 1</span></div>
-                <div class="linha"><span>Porção: ${porcao}g</span></div>
-                <div class="linha negrito">
-                    <span>Quantidade por porção</span>
-                    <span>%VD*</span>
-                </div>
-                <div class="linha">
-                    <span>Valor energético (kcal)</span>
-                    <span>${kcal} kcal (${vdKcal}%)</span>
-                </div>
-                <div class="linha">
-                    <span>Carboidratos (g)</span>
-                    <span>${carbos} g (${vdCarbos}%)</span>
-                </div>
-                <p style="font-size: 10px;">* Percentual de valores diários fornecidos pela porção.</p>
-            </div>
-        `;
-
-        document.getElementById('resultado').innerHTML = htmlTabela;
+window.onload = function() {
+    if(typeof TACO_DB === 'undefined') {
+        alert("ERRO: O ficheiro dados_taco.js não foi carregado. Confirma se ele está salvo!");
+        document.getElementById('busca').disabled = true;
     }
+};
+
+function filtrar() {
+    const termo = document.getElementById('busca').value.toLowerCase();
+    const lista = document.getElementById('lista');
+    lista.innerHTML = "";
+    
+    if(termo.length === 0) { item = null; atualizar(); }
+    if(termo.length < 2) { lista.style.display="none"; return; }
+    
+    const res = TACO_DB.filter(a => a.nome.toLowerCase().includes(termo));
+    res.forEach(a => {
+        const li = document.createElement('li');
+        li.innerText = a.nome;
+        li.onclick = () => { 
+            item = a; document.getElementById('busca').value = a.nome; 
+            lista.style.display="none"; atualizar(); 
+        };
+        lista.appendChild(li);
+    });
+    lista.style.display = res.length ? "block" : "none";
+}
+
+function atualizar() {
+    const display = document.getElementById('tabelaFinal');
+    const btnPDF = document.getElementById('btnPDF');
+    
+    if(!item) {
+        display.innerHTML = '<div class="mensagem-aviso">Por favor, pesquise e clique num alimento acima.</div>';
+        btnPDF.style.display = "none";
+        return;
+    }
+
+    const total = parseFloat(document.getElementById('pesoTotal').value) || 0;
+    const p = item;
+    const nPorcoes = total / p.porcao;
+    const textoPorcoes = nPorcoes % 1 === 0 ? nPorcoes : "Cerca de " + Math.round(nPorcoes);
+    
+    const calc = (v) => ((v / 100) * p.porcao).toFixed(1).replace('.',',');
+    const vd = (v, ref) => Math.round(((v / 100) * p.porcao / ref) * 100);
+
+    display.innerHTML = `
+        <div class="titulo-tabela">INFORMAÇÃO NUTRICIONAL</div>
+        <div class="info-topo">Porções por embalagem: ${textoPorcoes}</div>
+        <div class="info-topo" style="border-bottom: 3px solid black">Porção: ${p.porcao}g (1 ${p.medida})</div>
+        <table>
+            <tr class="negrito"><td></td><td>100g</td><td>${p.porcao}g</td><td>%VD*</td></tr>
+            <tr><td>Valor energético (kcal)</td><td>${p.kcal}</td><td>${((p.kcal/100)*p.porcao).toFixed(0)}</td><td>${vd(p.kcal, 2000)}</td></tr>
+            <tr><td class="negrito">Carboidratos totais (g)</td><td>${p.carbo}</td><td>${calc(p.carbo)}</td><td>${vd(p.carbo, 300)}</td></tr>
+            <tr><td class="indent">Açúcares totais (g)</td><td>${p.ac_tot}</td><td>${calc(p.ac_tot)}</td><td>-</td></tr>
+            <tr><td class="indent">Açúcares adicionados (g)</td><td>${p.ac_adc}</td><td>${calc(p.ac_adc)}</td><td>${vd(p.ac_adc, 50)}</td></tr>
+            <tr><td class="negrito">Proteínas (g)</td><td>${p.prot}</td><td>${calc(p.prot)}</td><td>${vd(p.prot, 50)}</td></tr>
+            <tr><td class="negrito">Gorduras totais (g)</td><td>${p.gtot}</td><td>${calc(p.gtot)}</td><td>${vd(p.gtot, 65)}</td></tr>
+            <tr><td class="indent">Gorduras saturadas (g)</td><td>${p.gsat}</td><td>${calc(p.gsat)}</td><td>${vd(p.gsat, 20)}</td></tr>
+            <tr><td class="indent">Gorduras trans (g)</td><td>${p.gtrans}</td><td>${calc(p.gtrans)}</td><td>0</td></tr>
+            <tr><td class="negrito">Fibra alimentar (g)</td><td>${p.fibras}</td><td>${calc(p.fibras)}</td><td>${vd(p.fibras, 25)}</td></tr>
+            <tr style="border-bottom: 2px solid black"><td class="negrito">Sódio (mg)</td><td>${p.sodio}</td><td>${((p.sodio/100)*p.porcao).toFixed(0)}</td><td>${vd(p.sodio, 2000)}</td></tr>
+        </table>
+        <div class="rodape">*Percentual de valores diários fornecidos pela porção.</div>
+    `;
+    btnPDF.style.display = "block";
+}
 </script>
 
 </body>
